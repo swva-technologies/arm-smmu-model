@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: MIT
+#
+# A model of the Arm SMMU, version 3, written in Lean: what it reads for itself and where it lets devices go.
+# It holds no driver and no code that runs. It depends on nothing but Lean's core.
+name = "ArmSmmu"
+version = "0.1.0"
+defaultTargets = ["ArmSmmu", "ArmSmmuAudit"]
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+warningAsError = true
+linter.missingDocs = true
+
+# The model: the words for a trace (`ArmSmmu.Bus.Spec`) and the SMMU (`ArmSmmu.Smmu.Spec`), with what is proved
+# about it (`ArmSmmu.Smmu.Theorems`).
+[[lean_lib]]
+name = "ArmSmmu"
+
+# Elaborating it fails unless every declaration of `ArmSmmu` rests on Lean's three standard axioms and
+# imports only `Init`; it also holds an example of each order with nothing strange.
+[[lean_lib]]
+name = "ArmSmmuAudit"
