@@ -52,7 +52,7 @@ lets the device do more than the standard does, which is always the safe side.
 | Model | What it says | Source |
 |-------|--------------|--------|
 | `Queue` | the queue is at ADDR, aligned to its size, with 2^LOG2SIZE places of 16 bytes; it counts while CMDQEN is on, and while a change of `CR0` has not taken effect | 6.3.26, 6.3.9, 4.1 |
-| `Idle`, `Gave` | the SMMU takes orders from CONS up to PROD, in the order of the places, round the queue; software may write orders only past PROD and must make them visible before it moves PROD | 3.5.1, 3.5.2, 4.1.2 |
+| `Idle`, `Gave` | the SMMU takes orders from CONS up to PROD, in the order of the places, round the queue; software may write orders only past PROD and must make them visible before it moves PROD. A read of CONS counts by its index alone, as ERR is UNKNOWN while there is no error | 3.5.1, 3.5.2, 4.1.2, 6.3.28 |
 | `Confirms` | CONS past an order means the order was consumed; the SMMU stops at the first order with an error and its index stays there, so an index equal to PROD means every order was consumed with no error. Only the index (RD, the low 24 bits in the model) counts: ERR is UNKNOWN while there is no error | 4.1.3, 4.1.4, 7.1, 6.3.28 |
 | `Synced` | consumption alone proves nothing; a `CMD_SYNC` is complete when CONS is past it, and then every order before it is complete | 4.1.4, 4.7.3 |
 | `decode`: `CMD_CFGI_STE` (0x03) | StreamID in word 1, Leaf in word 2 bit 0; for a linear table both values of Leaf invalidate the STE | 4.3.1 |
@@ -140,8 +140,8 @@ It found, and the model was changed for each:
   `CERROR_ILL` for `CMD_TLBI_EL2_ALL` (4.4.2), the S2TTB bits and the free fields of word 5. `docs/ASSUMPTIONS.md` now names the cache
   fields of A2 and the features that A3 and A5 assume are off.
 
-Review on pull request 1 then found two more, both fixed there: `Done` counted a place by its name alone even when it reaches past the
-output size and may touch anything, and the model kept `RA` in the address of the table of streams.
+Review on pull request 1 then found three more, all fixed there: `Done` counted a place by its name alone even when it reaches past the
+output size and may touch anything, the model kept `RA` in the address of the table of streams, and `Idle` read all of CONS where only its index counts.
 
 ## What changed from odo-drive 0.1.21's model
 

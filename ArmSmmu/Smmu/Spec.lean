@@ -197,9 +197,9 @@ def Asked : Event → Prop
   | _ => False
 
 /-- All orders up to this place were carried out: the driver put the SMMU there itself, or the SMMU said so, and no order was given
-since. -/
+since. Only the index of what the SMMU says counts: the field for errors is UNKNOWN while there is none (6.3.28). -/
 def Idle (t : Trace) (place : Nat) : Prop :=
-  ∃ l t', (t = l ++ .write ordersDone place :: t' ∨ t = l ++ .read ordersDone place :: t') ∧ Register t' ordersEnd place ∧
+  ∃ l t' v, (t = l ++ .write ordersDone place :: t' ∨ t = l ++ .read ordersDone v :: t' ∧ v % 2 ^ 24 = place) ∧ Register t' ordersEnd place ∧
     ∀ e ∈ l, ∀ r v, e = .write r v → r ≠ ordersEnd ∧ r ≠ ordersDone
 
 /-! ## Writes that are allowed only at some times -/

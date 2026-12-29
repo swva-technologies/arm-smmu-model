@@ -74,7 +74,7 @@ theorem plain_trace (order : List Nat) (h : order.length = 4) (hh : Harmless (fu
     simp [Unruly, Wrong, Register, Trace.Register, Settled, Guarded, bits, bit, Adds,
       queue, Nat.testBit, ArmSmmu.control, controlDone, attributes, options, bypass, interrupts, streamsLow, streamsHigh, streamsSize,
       ordersLow, ordersHigh, ordersEnd, ordersDone]
-    refine ⟨0, ⟨[.read controlDone 8, .write ArmSmmu.control 8, .store queue (words order) 0], _, .inl rfl, ?_, ?_⟩, by decide, 2,
+    refine ⟨0, ⟨[.read controlDone 8, .write ArmSmmu.control 8, .store queue (words order) 0], _, 0, .inl rfl, ?_, ?_⟩, by decide, 2,
       by decide, by decide, by decide⟩
     · simp [Register, Trace.Register, ordersEnd]
     · intro e he r v hv
@@ -97,7 +97,7 @@ theorem confirms (order : List Nat) (h : order.length = 4) : Confirms (.read ord
   refine ⟨0, 2, 2, rfl, by decide, [], before order, queue, rfl, ?_⟩
   refine ⟨fun _ x => (nomatch x), ?idle, by decide, by decide, by decide, rfl, ?queue, ?wrote⟩
   case idle =>
-    refine ⟨[.read controlDone 8, .write ArmSmmu.control 8, .store queue (words order) 0], _, .inl rfl, ?_, ?_⟩
+    refine ⟨[.read controlDone 8, .write ArmSmmu.control 8, .store queue (words order) 0], _, 0, .inl rfl, ?_, ?_⟩
     · simp [Register, Trace.Register, ArmSmmu.control, controlDone, attributes, options, bypass, interrupts, streamsLow, streamsHigh, streamsSize,
         ordersLow, ordersHigh, ordersEnd, ordersDone]
     · intro e he r v hv
