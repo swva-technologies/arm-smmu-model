@@ -96,6 +96,8 @@ structure Chip where
   ats : Bool
   /-- How many bits of a stream it takes in (`SMMU_IDR1.SIDSIZE`). -/
   streamBits : Nat
+  /-- The largest queue of orders, as a power of two (`SMMU_IDR1.CMDQS`). -/
+  orderBits : Nat
   /-- Whether its tables or its queues have a place fixed by the maker (`SMMU_IDR1.TABLES_PRESET`, `QUEUES_PRESET`). -/
   preset : Bool
   deriving DecidableEq
@@ -122,35 +124,6 @@ def Hasty : Trace → Prop
   | .write r _ :: t => r = control ∧ ¬ Settled t ∨ Hasty t
   | _ :: t => Hasty t
 
-/-! ## Writes that are allowed only at some times -/
-
-/-- A write to this register now is not allowed: what it is for runs, or the last change of what runs has not taken effect, and the old
-value counts until it has (6.3.9; for each register its section of 6.3). The table of streams and how it is reached go with the
-translation, the queue of orders with the orders, and how tables and queues are read with all of them. -/
-def Guarded (t : Trace) (r : Nat) : Prop :=
-  r ∈ [streamsLow, streamsHigh, streamsSize, options, attributes, ordersLow, ordersHigh, ordersDone] ∧ ¬ Settled t ∨
-    r ∈ [streamsLow, streamsHigh, streamsSize, options, attributes] ∧ (∃ v, Register t control v ∧ bit v 0) ∨
-    r ∈ [attributes, ordersLow, ordersHigh, ordersDone] ∧ (∃ v, Register t control v ∧ bit v 3)
-
-/-- The last change of the register for requests while nothing is translated has taken effect: a read showed bit 31 clear (6.3.15.1). -/
-def BypassSettled : Trace → Prop
-  | [] => True
-  | .write r _ :: t => r ≠ bypass ∧ BypassSettled t
-  | .read r v :: t => BypassSettled t ∨ r = bypass ∧ bit v 31 = false
-  | _ :: t => BypassSettled t
-
-/-- This event, after this trace, is a write whose effect is not described: to a register while it is guarded (6.3.9), to the register for
-requests while nothing is translated other than to refuse them, as a change with bit 31 set, after the last change took effect
-(6.3.15.1), or one that turns on an interrupt (6.3.17). -/
-def Wrong (t : Trace) : Event → Prop
-  | .write r v => Guarded t r ∨ r = bypass ∧ (bit v 31 = false ∨ bit v 20 = false ∨ ¬ BypassSettled t) ∨ r = interrupts ∧ v ≠ 0
-  | _ => False
-
-/-- Some write so far was one whose effect is not described. -/
-def Unruly : Trace → Prop
-  | [] => False
-  | e :: t => Wrong t e ∨ Unruly t
-
 /-! ## Orders -/
 
 /-- The four words of order `k` in the queue at this address may be these. -/
@@ -159,8 +132,9 @@ def Order (t : Trace) (base k : Nat) (w : Nat → Nat) : Prop := ∀ j, j < 4 �
 /-- What an order that is described here does (4.3, 4.4, 4.7.3). -/
 inductive Act where
   /-- Forget the entries of so many streams from `first` on: `CMD_CFGI_STE`, `CMD_CFGI_STE_RANGE`, and `CMD_CFGI_ALL`, which is the
-  latter for all 2³² streams. -/
-  | entries (first count : Nat)
+  latter for all 2³² streams. `stream` is the stream that the order names, which must be one that the SMMU takes in unless the order is
+  for all (4.1.7, 4.3.9). -/
+  | entries (stream first count : Nat)
   /-- Forget all addresses: `CMD_TLBI_NSNH_ALL`. -/
   | addressesAll
   /-- Forget the addresses kept under this name: `CMD_TLBI_S12_VMALL`. -/
@@ -176,7 +150,7 @@ inductive Act where
 
 /-- The act is one that forgets entries. -/
 def Act.Entries : Act → Prop
-  | .entries _ _ => True
+  | .entries _ _ _ => True
   | _ => False
 
 /-- The act is one that forgets addresses. -/
@@ -187,8 +161,8 @@ def Act.Addresses : Act → Prop
 /-- What an order does, from its four words. Every bit that is not named is zero, so a word with a reserved bit set does nothing that
 is counted here. -/
 def decode (w : Nat → Nat) : Act :=
-  if w 0 = 0x03 ∧ w 1 < 2 ^ 32 ∧ w 2 < 2 ∧ w 3 = 0 then .entries (w 1) 1
-  else if w 0 = 0x04 ∧ w 1 < 2 ^ 32 ∧ w 2 < 32 ∧ w 3 = 0 then .entries (w 1 / 2 ^ (w 2 + 1) * 2 ^ (w 2 + 1)) (2 ^ (w 2 + 1))
+  if w 0 = 0x03 ∧ w 1 < 2 ^ 32 ∧ w 2 < 2 ∧ w 3 = 0 then .entries (w 1) (w 1) 1
+  else if w 0 = 0x04 ∧ w 1 < 2 ^ 32 ∧ w 2 < 32 ∧ w 3 = 0 then .entries (w 1) (w 1 / 2 ^ (w 2 + 1) * 2 ^ (w 2 + 1)) (2 ^ (w 2 + 1))
   else if w 0 = 0x30 ∧ w 1 = 0 ∧ w 2 = 0 ∧ w 3 = 0 then .addressesAll
   else if w 0 = 0x28 ∧ w 1 < 2 ^ 16 ∧ w 2 = 0 ∧ w 3 = 0 then .addressesOf (w 1)
   else if w 0 = 0x2a ∧ w 1 < 2 ^ 16 ∧ w 2 % 2 ^ 12 = 0 ∧ w 2 < 2 ^ 32 ∧ w 3 < 2 ^ 24 then .addressAt (w 1) (w 2 + 2 ^ 32 * w 3)
@@ -210,10 +184,12 @@ def flush : List Nat := [4, 0, 31, 0, 0x46, 0, 0, 0, 0x30, 0, 0, 0, 0x46, 0, 0, 
 /-- Word `j` of order `k` of a flush. -/
 def flushOrder (k j : Nat) : Nat := flush.getD (4 * k + j) 0
 
-/-- The queue of orders runs, is at this address, and has four places. -/
+/-- The queue of orders may run, is at this address, and has four places. It runs while the driver has it on, and also until a change
+of what runs has taken effect, since the SMMU uses the old value until then (6.3.9). The address is bits 5 to 55 of the register; the
+others are a hint or RES0 (6.3.26). -/
 def Queue (t : Trace) (base : Nat) : Prop :=
-  ∃ v low high, Register t control v ∧ bit v 3 ∧ Register t ordersLow low ∧ Register t ordersHigh high ∧ bits low 0 5 = 2 ∧
-    base = wide (low / 64 * 64) high
+  ∃ low high, ((∃ v, Register t control v ∧ bit v 3) ∨ ¬ Settled t) ∧ Register t ordersLow low ∧ Register t ordersHigh high ∧
+    bits low 0 5 = 2 ∧ base = wide (low / 64 * 64) (high % 2 ^ 24)
 
 /-- The driver only asked something. -/
 def Asked : Event → Prop
@@ -226,6 +202,42 @@ def Idle (t : Trace) (place : Nat) : Prop :=
   ∃ l t', (t = l ++ .write ordersDone place :: t' ∨ t = l ++ .read ordersDone place :: t') ∧ Register t' ordersEnd place ∧
     ∀ e ∈ l, ∀ r v, e = .write r v → r ≠ ordersEnd ∧ r ≠ ordersDone
 
+/-! ## Writes that are allowed only at some times -/
+
+/-- A write to this register now is not allowed: what it is for runs, or the last change of what runs has not taken effect, and the old
+value counts until it has (6.3.9; for each register its section of 6.3). The table of streams and how it is reached go with the
+translation, the queue of orders with the orders, and how tables and queues are read with all of them. -/
+def Guarded (t : Trace) (r : Nat) : Prop :=
+  r ∈ [streamsLow, streamsHigh, streamsSize, options, attributes, ordersLow, ordersHigh, ordersDone] ∧ ¬ Settled t ∨
+    r ∈ [streamsLow, streamsHigh, streamsSize, options, attributes] ∧ (∃ v, Register t control v ∧ bit v 0) ∨
+    r ∈ [attributes, ordersLow, ordersHigh, ordersDone] ∧ (∃ v, Register t control v ∧ bit v 3)
+
+/-- The last change of the register for requests while nothing is translated has taken effect: a read showed bit 31 clear (6.3.15.1). -/
+def BypassSettled : Trace → Prop
+  | [] => True
+  | .write r _ :: t => r ≠ bypass ∧ BypassSettled t
+  | .read r v :: t => BypassSettled t ∨ r = bypass ∧ bit v 31 = false
+  | _ :: t => BypassSettled t
+
+/-- A write of how far the driver has written orders that adds them as the standard asks: the SMMU had carried out all before, and it
+adds one to four (3.21.2). While the queue is off, and seen to be off, any value may be written. -/
+def Adds (t : Trace) (v : Nat) : Prop :=
+  (∀ c, Register t control c → bit c 3 = false) ∧ Settled t ∨ ∃ old k, Idle t old ∧ old < 8 ∧ 0 < k ∧ k ≤ 4 ∧ v = (old + k) % 8
+
+/-- This event, after this trace, is a write whose effect is not described: to a register while it is guarded (6.3.9); to the register for
+requests while nothing is translated other than to refuse them, as a change with bit 31 set, after the last change took effect
+(6.3.15.1); one that turns on an interrupt (6.3.17); or one of how far orders are written that does not add them in order, after which
+the SMMU may carry out orders that nobody wrote (3.21.2). -/
+def Wrong (t : Trace) : Event → Prop
+  | .write r v => Guarded t r ∨ r = bypass ∧ (bit v 31 = false ∨ bit v 20 = false ∨ ¬ BypassSettled t) ∨ r = interrupts ∧ v ≠ 0 ∨
+      r = ordersEnd ∧ ¬ Adds t v
+  | _ => False
+
+/-- Some write so far was one whose effect is not described. -/
+def Unruly : Trace → Prop
+  | [] => False
+  | e :: t => Wrong t e ∨ Unruly t
+
 /-- The driver gave `count` orders, `w k` the words of the `k`-th, at the places after `old`, while the SMMU was idle there, and changed
 nothing since. The SMMU takes them in the order of the places, from `old` on, round the queue (4.1). -/
 def Gave (t : Trace) (old new count : Nat) (w : Nat → Nat → Nat) : Prop :=
@@ -233,9 +245,10 @@ def Gave (t : Trace) (old new count : Nat) (w : Nat → Nat → Nat) : Prop :=
     count ≤ 4 ∧ new = (old + count) % 8 ∧ Queue t' base ∧
     ∀ k, k < count → ∀ j, j < 4 → t'.Wrote (base + 16 * ((old + k) % 4) + 4 * j) (w k j)
 
-/-- **The SMMU says that it carried out these orders:** it is past all of them, with no error (4.1.3, 4.1.4, 6.3.28). -/
+/-- **The SMMU says that it carried out these orders:** its index is past all of them. It stops at the first order with an error and its
+index stays there (4.1.3, 4.1.4, 7.1). Only the index counts: the field for errors is UNKNOWN while there is none (6.3.28). -/
 def Confirms (e : Event) (t : Trace) (count : Nat) (w : Nat → Nat → Nat) : Prop :=
-  ∃ old new, e = .read ordersDone new ∧ Gave t old new count w
+  ∃ old new v, e = .read ordersDone v ∧ v % 2 ^ 24 = new ∧ Gave t old new count w
 
 /-- A `CMD_SYNC` of the batch comes after order `k`. When the SMMU is past it, order `k` is carried out, and every request that used what
 it forgets has reached memory (3.21.1, 3.21.3, 4.7.3). -/
@@ -254,13 +267,14 @@ def Counts (count : Nat) (w : Nat → Nat → Nat) (k : Nat) : Prop :=
 def Forgets (e : Event) (t : Trace) (what : Act → Prop) : Prop :=
   ∃ count w, Confirms e t count w ∧ ∃ k, Counts count w k ∧ what (decode (w k))
 
-/-- It forgot the entry of this stream. An order whose first stream is past those that the SMMU takes in may do nothing (4.1.7). -/
+/-- It forgot the entry of this stream. An order that names a stream past those that the SMMU takes in may do nothing (4.1.7). -/
 def ForgetsEntry (chip : Chip) (e : Event) (t : Trace) (stream : Nat) : Prop :=
-  Forgets e t fun a => ∃ first count, a = .entries first count ∧ first < 2 ^ chip.streamBits ∧ first ≤ stream ∧ stream < first + count
+  Forgets e t fun a => ∃ named first count, a = .entries named first count ∧ (named < 2 ^ chip.streamBits ∨ count = 2 ^ 32) ∧
+    first ≤ stream ∧ stream < first + count
 
 /-- It forgot the entries of all streams, and so the table that it found them in. -/
 def ForgetsTable (e : Event) (t : Trace) : Prop :=
-  Forgets e t fun a => ∃ first, a = .entries first (2 ^ 32)
+  Forgets e t fun a => ∃ named first, a = .entries named first (2 ^ 32)
 
 /-- It forgot what it kept under this name for the device's addresses from `first` on, `size` of them. With `size` zero, only all of the
 name counts: that is what it keeps of the name's first table. -/
@@ -271,7 +285,7 @@ def ForgetsAddresses (e : Event) (t : Trace) (name first size : Nat) : Prop :=
 def Ordered (t : Trace) (new : Nat) : Prop := ∃ old, old % 4 = 0 ∧ Gave t old new 4 flushOrder
 
 /-- **The SMMU shows that it forgot everything:** it says that it has carried out the orders of a flush. -/
-def Flushes (e : Event) (t : Trace) : Prop := ∃ new, e = .read ordersDone new ∧ Ordered t new
+def Flushes (e : Event) (t : Trace) : Prop := ∃ new v, e = .read ordersDone v ∧ v % 2 ^ 24 = new ∧ Ordered t new
 
 /-! ## Words that the SMMU may take -/
 
@@ -319,12 +333,13 @@ def span (level : Nat) : Nat := 2 ^ (39 - 9 * level)
 
 /-- The entry of a stream is as described here (5.2): only stage 2, no word of the device is taken for a translation (bits 28 and 29 of
 word 2), pages of 4 KiB, the first table is one of level 1, for 32 to 43 bits but not more than the SMMU has, the SMMU writes nothing to the
-tables, does not stall, and reads descriptors of 48 bits (bits 0 to 3 of word 6). Word 4 has the name for the addresses, word 5 the kind of
+tables, does not stall, and reads descriptors of 48 bits (bits 0 to 3 of word 6). The first table is at a multiple of 64 bytes, as an SMMU
+with addresses of 52 bits takes it to be whatever its size (bits 4 and 5 of word 6). Word 4 has the name for the addresses, word 5 the kind of
 the tables, and words 6 and 7 where the first one is. -/
 def Plain (chip : Chip) (w : Nat → Nat) : Prop :=
   bits (w 0) 1 3 = 6 ∧ w 0 < 16 ∧ (∀ k, k < 16 → k ∈ [1, 2, 3, 8, 9, 10, 11, 12, 13, 14, 15] → w k = 0) ∧ w 4 < 2 ^ 16 ∧
     w 5 / 2 ^ 19 = 1 ∧ bits (w 5) 14 2 = 0 ∧ bits (w 5) 6 2 = 1 ∧
-    (21 ≤ bits (w 5) 0 6 ∧ bits (w 5) 0 6 ≤ 32 ∧ 64 ≤ bits (w 5) 0 6 + chip.reach) ∧ w 6 % 16 = 0 ∧ w 7 < 2 ^ 16
+    (21 ≤ bits (w 5) 0 6 ∧ bits (w 5) 0 6 ≤ 32 ∧ 64 ≤ bits (w 5) 0 6 + chip.reach) ∧ w 6 % 64 = 0 ∧ w 7 < 2 ^ 16
 
 /-- How many descriptors the first table of an entry has. -/
 def rootCount (w : Nat → Nat) : Nat := 2 ^ (34 - bits (w 5) 0 6)
@@ -336,18 +351,27 @@ def rootBase (w : Nat → Nat) : Nat := wide (w 6) (w 7) / (8 * rootCount w) * (
 bits 22 to 26, which are bits 54 to 58 of the descriptor: execute-never, and bits that the SMMU ignores or leaves to software. -/
 def Tame (high : Nat) : Prop := bits high 16 6 = 0 ∧ high < 2 ^ 27
 
-/-- A valid descriptor of this level with bits that are not described here: in its high word, or, in a block, between bit 12 and its
-address. One with bit 52 set stands for sixteen descriptors that go together. -/
-def Odd (level low high : Nat) : Prop := ¬ Tame high ∨ bit low 1 = false ∧ level < 3 ∧ bits low 12 (27 - 9 * level) ≠ 0
+/-- A valid descriptor of this level with bits that are not described here: in its high word, bit 11 (RES0, or FnXS), or, in a block,
+between bit 12 and its address. One with bit 52 set stands for sixteen descriptors that go together. -/
+def Odd (level low high : Nat) : Prop :=
+  ¬ Tame high ∨ bit low 11 = true ∨ bit low 1 = false ∧ level < 3 ∧ bits low 12 (27 - 9 * level) ≠ 0
 
 /-- The address that a descriptor holds, before it is cut to its size. -/
 def descriptorAddress (low high : Nat) : Nat := wide low (high % 2 ^ 16)
 
-/-- What an SMMU with one of these settings does is not described: its tables have a fixed place, a part runs that is not described,
-the queue has another size, what runs was changed in haste, or a register was written when it must not be. -/
+/-- What an SMMU does is not described now: its tables have a fixed place, its largest queue of orders has fewer than four places, a part
+runs that is not described, the queue has another size, or an order that is not described is in the queue while it may run. -/
+def StrangeNow (chip : Chip) (t : Trace) : Prop :=
+  chip.preset = true ∨ chip.orderBits < 2 ∨
+    (∃ v, Register t control v ∧ v ≠ 0 ∧ (32 ≤ v ∨ bits v 1 2 ≠ 0 ∨ bit v 0 ∧ chip.ats ∧ ¬ bit v 4)) ∨
+    (∃ v low, Register t control v ∧ bit v 3 ∧ Register t ordersLow low ∧ bits low 0 5 ≠ 2) ∨
+    (∃ base k w, Queue t base ∧ k < 4 ∧ Order t base k w ∧ ¬ Harmless w)
+
+/-- **What an SMMU does is not described,** now or since: once it was so at any time, what it did then, such as writes of events or of
+messages, or requests that passed unchecked, is not bounded by any order (6.3.9.3 to 6.3.9.5). Also when what runs was changed in haste,
+or a register was written when it must not be. -/
 def Strange (chip : Chip) (t : Trace) : Prop :=
-  chip.preset = true ∨ (∃ v, Register t control v ∧ v ≠ 0 ∧ (32 ≤ v ∨ bits v 1 2 ≠ 0 ∨ bit v 0 ∧ chip.ats ∧ ¬ bit v 4)) ∨
-    (∃ v low, Register t control v ∧ bit v 3 ∧ Register t ordersLow low ∧ bits low 0 5 ≠ 2) ∨ Hasty t ∨ Unruly t
+  (∃ l t', t = l ++ t' ∧ StrangeNow chip t') ∨ Hasty t ∨ Unruly t
 
 /-- Where the SMMU and its devices may begin, by what it may take registers and words of memory for. -/
 inductive Begin (chip : Chip) (t : Trace) : Place → Prop where
@@ -355,12 +379,11 @@ inductive Begin (chip : Chip) (t : Trace) : Place → Prop where
   | strange {p : Place} : Strange chip t → Begin chip t p
   /-- It has the queue of orders. -/
   | orders {base : Nat} : Queue t base → Begin chip t (.orders base)
-  /-- An order that is not described here. An order is read when the driver has said that it is there, and not kept. -/
-  | order {base k : Nat} {w : Nat → Nat} {p : Place} : Queue t base → k < 4 → Order t base k w → ¬ Harmless w → Begin chip t p
   /-- It has the table of streams, which begins at a multiple of the size that the register says, and is for as many streams as the SMMU
-  takes in, if that is fewer (6.3.24, 6.3.25). -/
+  takes in, if that is fewer (6.3.24, 6.3.25). The address is bits 6 to 55 of the register; the others are a hint or RES0. -/
   | streams {low high size : Nat} : Streams t low high size →
-      Begin chip t (.streams (wide low high / (64 * 2 ^ bits size 0 6) * (64 * 2 ^ bits size 0 6)) (2 ^ min (bits size 0 6) chip.streamBits))
+      Begin chip t (.streams (wide low (high % 2 ^ 24) / (64 * 2 ^ bits size 0 6) * (64 * 2 ^ bits size 0 6))
+        (2 ^ min (bits size 0 6) chip.streamBits))
   /-- A table of streams of another kind, or with reserved bits set. -/
   | twoLevel {low high size : Nat} {p : Place} : Streams t low high size → bits size 11 21 ≠ 0 → Begin chip t p
 
@@ -440,8 +463,10 @@ def paths (chip : Chip) : Hardware where
 def hardware (chip : Chip) : Hardware :=
   { paths chip with
     -- It carried out orders, every request that used what they forgot has reached memory, and it is nowhere now from where the range
-    -- is touched, nor is a device.
-    Done := fun e t s => (∃ count w, Confirms e t count w) ∧ ∀ p, (paths chip).At (e :: t) p → (Named p).Apart s }
+    -- is touched, nor is a device: no place it may still be at lies apart from the range in name only, past the addresses it takes,
+    -- from where it may touch anything.
+    Done := fun e t s => (∃ count w, Confirms e t count w) ∧
+      ∀ p, (paths chip).At (e :: t) p → (Named p).Apart s ∧ ¬ (Named p).Past chip.reach }
 
 /-- **The device with this stream may reach this address of the memory now,** when it asks for the address `from_`. -/
 def Reaches (chip : Chip) (t : Trace) (stream from_ to : Nat) : Prop :=
