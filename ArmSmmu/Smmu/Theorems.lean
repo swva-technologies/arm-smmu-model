@@ -39,7 +39,7 @@ theorem Flushes.confirms (h : Flushes e t) : Confirms e t 4 flushOrder := by
 
 /-- **A flush forgets everything.** -/
 theorem Flushes.forgets (h : Flushes e t) :
-    ForgetsTable e t ∧ (∀ stream, stream < 2 ^ 32 → ForgetsEntry e t stream) ∧ ∀ name first size, ForgetsAddresses e t name first size := by
+    ForgetsTable e t ∧ (∀ stream, stream < 2 ^ 32 → ForgetsEntry chip e t stream) ∧ ∀ name first size, ForgetsAddresses e t name first size := by
   have c := h.confirms
   have s := decode_flush_sync
   have entries : Counts 4 flushOrder 0 := ⟨by decide, ⟨1, by decide, by decide, s.1⟩, fun x => by rw [decode_flush_entries] at x; exact x.elim⟩
@@ -56,10 +56,14 @@ theorem Flushes.forgets (h : Flushes e t) :
   refine ⟨⟨4, _, c, 0, entries, 0, decode_flush_entries⟩, fun stream hs => ⟨4, _, c, 0, entries, ?_⟩,
     fun _ _ _ => ⟨4, _, c, 2, addresses, .inl decode_flush_addresses⟩⟩
   rw [decode_flush_entries]
-  exact ⟨0, _, rfl, Nat.zero_le _, by omega⟩
+  exact ⟨0, _, rfl, Nat.two_pow_pos _, Nat.zero_le _, by omega⟩
+
+/-- A flush forgets all addresses. -/
+theorem Flushes.forgetsAddresses (h : Flushes e t) (name first size : Nat) : ForgetsAddresses e t name first size :=
+  (Flushes.forgets (chip := { reach := 0, ats := false, streamBits := 0, preset := false }) h).2.2 name first size
 
 /-- A word that the SMMU may take for one of an entry it may take for any. Streams have 32 bits (5.2). -/
-theorem HeldEntry.held {stream x v : Nat} (hs : stream < 2 ^ 32) : {t : Trace} → HeldEntry t stream x v → Held t x v
+theorem HeldEntry.held {stream x v : Nat} (hs : stream < 2 ^ 32) : {t : Trace} → HeldEntry chip t stream x v → Held t x v
   | [], _ => trivial
   | _ :: _, .inl w => .inl w
   | _ :: _, .inr ⟨n, h⟩ => .inr ⟨fun f => n ((Flushes.forgets f).2.1 _ hs), HeldEntry.held hs h⟩
@@ -68,7 +72,7 @@ theorem HeldEntry.held {stream x v : Nat} (hs : stream < 2 ^ 32) : {t : Trace} �
 theorem HeldDescriptor.held {name first size x v : Nat} : {t : Trace} → HeldDescriptor t name first size x v → Held t x v
   | [], _ => trivial
   | _ :: _, .inl w => .inl w
-  | _ :: _, .inr ⟨n, h⟩ => .inr ⟨fun f => n ((Flushes.forgets f).2.2 _ _ _), HeldDescriptor.held h⟩
+  | _ :: _, .inr ⟨n, h⟩ => .inr ⟨fun f => n (f.forgetsAddresses _ _ _), HeldDescriptor.held h⟩
 
 /-- After an order that counts and forgets what the name keeps for the device's address `at_`, a descriptor for that address is read
 from memory as it is. -/

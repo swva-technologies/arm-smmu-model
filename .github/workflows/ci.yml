@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: MIT
+#
+# Builds the model, its theorems, the examples and the audit. The token is read-only, and the one action used is pinned by commit.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lean:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install zstd
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq zstd
+      - name: Install the pinned Lean toolchain
+        run: scripts/setup_lean.sh
+      - name: Build the model, the examples and the audit
+        run: PATH="$HOME/.elan/bin:$PATH" lake build

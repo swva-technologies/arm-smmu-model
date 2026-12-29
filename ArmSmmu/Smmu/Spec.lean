@@ -233,7 +233,7 @@ def Gave (t : Trace) (old new count : Nat) (w : Nat → Nat → Nat) : Prop :=
     count ≤ 4 ∧ new = (old + count) % 8 ∧ Queue t' base ∧
     ∀ k, k < count → ∀ j, j < 4 → t'.Wrote (base + 16 * ((old + k) % 4) + 4 * j) (w k j)
 
-/-- **The SMMU says that it carried out these orders:** it is past all of them, with no error (6.3.29). -/
+/-- **The SMMU says that it carried out these orders:** it is past all of them, with no error (4.1.3, 4.1.4, 6.3.28). -/
 def Confirms (e : Event) (t : Trace) (count : Nat) (w : Nat → Nat → Nat) : Prop :=
   ∃ old new, e = .read ordersDone new ∧ Gave t old new count w
 
@@ -254,9 +254,9 @@ def Counts (count : Nat) (w : Nat → Nat → Nat) (k : Nat) : Prop :=
 def Forgets (e : Event) (t : Trace) (what : Act → Prop) : Prop :=
   ∃ count w, Confirms e t count w ∧ ∃ k, Counts count w k ∧ what (decode (w k))
 
-/-- It forgot the entry of this stream. -/
-def ForgetsEntry (e : Event) (t : Trace) (stream : Nat) : Prop :=
-  Forgets e t fun a => ∃ first count, a = .entries first count ∧ first ≤ stream ∧ stream < first + count
+/-- It forgot the entry of this stream. An order whose first stream is past those that the SMMU takes in may do nothing (4.1.7). -/
+def ForgetsEntry (chip : Chip) (e : Event) (t : Trace) (stream : Nat) : Prop :=
+  Forgets e t fun a => ∃ first count, a = .entries first count ∧ first < 2 ^ chip.streamBits ∧ first ≤ stream ∧ stream < first + count
 
 /-- It forgot the entries of all streams, and so the table that it found them in. -/
 def ForgetsTable (e : Event) (t : Trace) : Prop :=
@@ -276,9 +276,9 @@ def Flushes (e : Event) (t : Trace) : Prop := ∃ new, e = .read ordersDone new 
 /-! ## Words that the SMMU may take -/
 
 /-- **What the SMMU may take a word of the entry of this stream for:** what it holds, or held at any time since the entry was last forgotten. -/
-def HeldEntry : Trace → (stream address value : Nat) → Prop
+def HeldEntry (chip : Chip) : Trace → (stream address value : Nat) → Prop
   | [], _, _, _ => True
-  | e :: t, s, x, v => Trace.Word (e :: t) x v ∨ ¬ ForgetsEntry e t s ∧ HeldEntry t s x v
+  | e :: t, s, x, v => Trace.Word (e :: t) x v ∨ ¬ ForgetsEntry chip e t s ∧ HeldEntry chip t s x v
 
 /-- **What the SMMU may take a word of a descriptor for,** which is kept under this name for the device's addresses from `first` on,
 `size` of them: what it holds, or held at any time since that was last forgotten. -/
@@ -367,13 +367,13 @@ inductive Begin (chip : Chip) (t : Trace) : Place → Prop where
 /-- **One step of a walk,** by what the SMMU may take words of memory for now. -/
 inductive Step (chip : Chip) (t : Trace) : Place → Place → Prop where
   /-- From the table of streams to every entry that may be valid. A stream that the table is not for is refused. -/
-  | entry {base count stream v name : Nat} : stream < count → HeldEntry t stream (base + 64 * stream) v → bit v 0 →
-      HeldEntry t stream (base + 64 * stream + 16) name → Step chip t (.streams base count) (.entry stream (base + 64 * stream) name)
+  | entry {base count stream v name : Nat} : stream < count → HeldEntry chip t stream (base + 64 * stream) v → bit v 0 →
+      HeldEntry chip t stream (base + 64 * stream + 16) name → Step chip t (.streams base count) (.entry stream (base + 64 * stream) name)
   /-- An entry that is not described here, unless it says that the stream is refused. -/
-  | odd {stream address name : Nat} {w : Nat → Nat} {p : Place} : (∀ k, k < 16 → HeldEntry t stream (address + 4 * k) (w k)) →
+  | odd {stream address name : Nat} {w : Nat → Nat} {p : Place} : (∀ k, k < 16 → HeldEntry chip t stream (address + 4 * k) (w k)) →
       bit (w 0) 0 → 4 ≤ bits (w 0) 1 3 → ¬ Plain chip w → Step chip t (.entry stream address name) p
   /-- From an entry to its first table. -/
-  | root {stream address name : Nat} {w : Nat → Nat} : (∀ k, k < 16 → HeldEntry t stream (address + 4 * k) (w k)) → bit (w 0) 0 →
+  | root {stream address name : Nat} {w : Nat → Nat} : (∀ k, k < 16 → HeldEntry chip t stream (address + 4 * k) (w k)) → bit (w 0) 0 →
       Plain chip w → w 4 = name → Step chip t (.entry stream address name) (.table name 1 0 (rootBase w) (rootCount w))
   /-- A descriptor with bits that are not described here. -/
   | wild {name level first base count i low high : Nat} {p : Place} : i < count →
@@ -426,7 +426,7 @@ def paths (chip : Chip) : Hardware where
   Leaves e t p := match p with
     | .orders _ => Off e t
     | .streams _ _ => ForgetsTable e t
-    | .entry stream _ _ => ForgetsEntry e t stream
+    | .entry stream _ _ => ForgetsEntry chip e t stream
     | .table name level first _ count => ForgetsAddresses e t name first (tableReach level count)
     | .page name first _ size _ => ForgetsAddresses e t name first size
   Uses _ p s := match p with
