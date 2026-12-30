@@ -2,7 +2,7 @@
 # arm-smmu-model
 
 A model of the Arm SMMU, version 3, written in Lean 4: which memory the SMMU reads for itself, and which memory every device behind it
-reaches, over a trace of what a driver did. It holds no driver and no code that runs. Version `0.1.1`, Lean 4.37.1.
+reaches, over a trace of what a driver did. It holds no driver and no code that runs. Version `0.1.2`, Lean 4.37.1.
 
 It is shared by the [seLe4n](https://github.com/swva-technologies/seLe4n) kernel, which controls the SMMU itself, and by
 [odo-drive](https://github.com/swva-technologies/odo-drive), whose SMMU driver is proved against it. Neither depends on the other:

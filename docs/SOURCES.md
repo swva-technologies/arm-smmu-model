@@ -76,7 +76,8 @@ lets the device do more than the standard does, which is always the safe side.
 | `HeldDescriptor`, keyed by name and addresses | TLB and walk-cache entries are tagged with the VMID; the translation settings of an STE (S2TTB, VTCR) may be cached in the TLB by VMID, so `CMD_CFGI_STE` alone does not drop them | 3.17, 3.21.1 |
 | `Streams` until `CMD_CFGI_ALL` | STEs fetched from an older table stay until invalidated | 3.21.3 |
 | `Leaves` and `Hardware.At` | a place stays until an order that covers it is confirmed; turning SMMUEN off waits for nothing | 6.3.9.6 |
-| `paths` begins where `walks` may be | a structure or TLB entry that was invalidated, with the invalidation confirmed, is not used again; a walk from it would read memory that software has since reused | 3.21.1, 3.21.3, 4.7.3 |
+| `paths` begins where `walks` may be | a structure or TLB entry that was invalidated, with the invalidation confirmed, is not used again; a walk under way then has fully completed or is stopped and restarted from the beginning, so old pointers to sub-tables are never followed, and the SMMU aborts a fetch from memory software reused; walks a prefetch began are affected the same way | 3.21.1, 3.21.3, 4.7.3 |
+| `paths` counts no read that has no effect | after such an invalidation the SMMU may still make further fetches if, and only if, they have no effect on the SMMU or the rest of the system and are not made to addresses with read side effects; nothing they return is used, so they are not touches | 3.21.1, 3.21.3 |
 | Requests on their way | a completed `CMD_SYNC` after an invalidation makes every transaction translated with the invalidated entries visible in its shareability domain, for each kind of invalidation the table there lists, `CMD_TLBI_S2_IPA` among them; no later access uses them | 3.21.1, 4.7.3 |
 | `Owner`, `Uses` | the SMMU learns whether an STE is valid from its first word, read whole; it reads an STE's double words in any order, so the rest is used only once that word said valid | 3.21.3.1, 5.2 |
 | `Touches` past the reach | address bits above the output size are not stored and may be dropped, so a place that reaches past them may touch anything | 6.3.24 |
@@ -143,6 +144,20 @@ It found, and the model was changed for each:
 
 Review on pull request 1 then found three more, all fixed there: `Done` counted a place by its name alone even when it reaches past the
 output size and may touch anything, the model kept `RA` in the address of the table of streams, and `Idle` read all of CONS where only its index counts.
+
+## Third reading: `paths` (version 0.1.1)
+
+0.1.1 made `paths` begin where `walks` is now, so a place the SMMU forgot yields no more walks. That lets proofs trust the hardware for
+more, so on 30 December 2026 it had a reading of its own, again an **independent Claude agent**, not a person, given IHI 0070 H.a,
+the Lean files and this table, and asked about the exact conditions: which invalidation covers which cached structure, walks under way
+when the `CMD_SYNC` completes, and prefetch (3.17, 3.21.1, 3.21.3, 3.21.3.1, 4.4.3.1, 4.4.3.2, 4.7.3, 16.2).
+
+- Which order forgets which structure: holds. `ForgetsEntry`, `ForgetsTable`, `ForgetsAddresses` and the root's VMID-wide forgetting
+  match 16.2's lists, and each errs to the side of the device where they differ.
+- Walks under way: holds. A restarted walk starts from what is reachable now, which `walks` still finds; places of a walk that ended stay.
+- Prefetch: holds. Prefetch orders are not `Harmless`, so a driver that gives one is strange, and a prefetch walk is affected as any other.
+- One condition was not cited: the SMMU may still make reads without effect after the forgetting is confirmed. It is now a row above
+  and a sentence of the docstring of `paths`. No definition changed.
 
 ## What changed from odo-drive 0.1.21's model
 

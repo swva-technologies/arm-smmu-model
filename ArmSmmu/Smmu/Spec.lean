@@ -464,7 +464,9 @@ def walks (chip : Chip) : Hardware where
 may be at this moment, found again at each moment. A place that the SMMU forgot leads nowhere more, though a driver still answers for
 what it touched while it was there: the main promise counts every place that the hardware was ever at, and stays there. A step from a
 place that the SMMU forgot would use memory that the driver has since written for something else, which the SMMU never reads for it
-(3.21.3). -/
+(3.21.3). A walk under way when the forgetting is confirmed has either ended, and its places stay, or starts again from what is
+reachable now (3.21.1, 3.21.3, 4.7.3). The standard still lets the SMMU make reads that have no effect on it or on the rest of the
+system, to no address with side effects on a read, and use nothing they return; those are not counted as touched. -/
 def paths (chip : Chip) : Hardware :=
   { walks chip with
     Begins := (walks chip).At

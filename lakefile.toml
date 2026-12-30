@@ -3,7 +3,7 @@
 # A model of the Arm SMMU, version 3, written in Lean: what it reads for itself and where it lets devices go.
 # It holds no driver and no code that runs. It depends on nothing but Lean's core.
 name = "ArmSmmu"
-version = "0.1.1"
+version = "0.1.2"
 defaultTargets = ["ArmSmmu", "ArmSmmuAudit"]
 
 [leanOptions]
