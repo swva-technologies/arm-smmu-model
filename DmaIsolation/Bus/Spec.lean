@@ -5,7 +5,7 @@
 
 A driver and its device share two things: the device's registers and some main memory. This
 file has the words for both, and one general answer to the question "what can the device touch?".
-The SMMU's model (`ArmSmmu.Smmu.Spec`) is written in these words, and so can the model of any other controller be.
+The SMMU's model (`DmaIsolation.Arm.SmmuV3.Spec`) is written in these words, and so can the model of any other controller be.
 
 **A trace** is everything the driver did, newest first, with every answer it got. It holds no
 event for what the device writes to memory by itself, because the driver knows that only when it
@@ -29,7 +29,7 @@ reading right now, so that a driver can promise to store nothing there. They err
 device too: only what the controller showed counts as a sign that it has left.
 -/
 
-namespace ArmSmmu
+namespace DmaIsolation
 
 /-- A range: where it starts and how long it is. -/
 structure Span where
@@ -193,4 +193,4 @@ def Hardware.MayTouch (h : Hardware) (t : Trace) (s : Span) : Prop :=
 def Hardware.Confined (h : Hardware) (g : Grant) (t : Trace) : Prop :=
   ∀ s, h.MayTouch t s → g.Covers s
 
-end ArmSmmu
+end DmaIsolation

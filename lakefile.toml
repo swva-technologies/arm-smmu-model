@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: MIT
 #
-# A model of the Arm SMMU, version 3, written in Lean: what it reads for itself and where it lets devices go.
-# It holds no driver and no code that runs. It depends on nothing but Lean's core.
-name = "ArmSmmu"
-version = "0.1.2"
-defaultTargets = ["ArmSmmu", "ArmSmmuAudit"]
+# Models, written in Lean, of the hardware that limits which memory a device reaches by DMA: what it reads for itself and where it
+# lets devices go. Today the Arm SMMU of version 3. It holds no driver and no code that runs. It depends on nothing but Lean's core.
+name = "DmaIsolation"
+version = "0.2.0"
+defaultTargets = ["DmaIsolation", "DmaIsolationAudit"]
 
 [leanOptions]
 autoImplicit = false
@@ -12,12 +12,12 @@ relaxedAutoImplicit = false
 warningAsError = true
 linter.missingDocs = true
 
-# The model: the words for a trace (`ArmSmmu.Bus.Spec`) and the SMMU (`ArmSmmu.Smmu.Spec`), with what is proved
-# about it (`ArmSmmu.Smmu.Theorems`).
+# The models: the shared words for a trace (`DmaIsolation.Bus.Spec`), and one folder for each hardware, today the Arm SMMU of
+# version 3 (`DmaIsolation.Arm.SmmuV3.Spec`) with what is proved about it (`DmaIsolation.Arm.SmmuV3.Theorems`).
 [[lean_lib]]
-name = "ArmSmmu"
+name = "DmaIsolation"
 
-# Elaborating it fails unless every declaration of `ArmSmmu` rests on Lean's three standard axioms and
+# Elaborating it fails unless every declaration of `DmaIsolation` rests on Lean's three standard axioms and
 # imports only `Init`; it also holds an example of each order with nothing strange.
 [[lean_lib]]
-name = "ArmSmmuAudit"
+name = "DmaIsolationAudit"

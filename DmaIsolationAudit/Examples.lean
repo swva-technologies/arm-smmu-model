@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
-import ArmSmmu
+import DmaIsolation
 
 /-!
 # An example of each order, with nothing strange
@@ -9,12 +9,12 @@ it on, sees that it is on, says that there are two orders, and reads that the SM
 SMMU then shows that it forgot. `CMD_TLBI_EL2_ALL` writes nothing and forgets nothing here.
 -/
 
-namespace ArmSmmuAudit
+namespace DmaIsolationAudit
 
 -- The examples unfold every register by one list of names, which each proof needs only part of.
 set_option linter.unusedSimpArgs false
 
-open ArmSmmu
+open DmaIsolation DmaIsolation.Arm.SmmuV3
 
 /-- An SMMU that the examples use. -/
 def chip : Chip := { reach := 48, ats := false, streamBits := 16, orderBits := 8, preset := false }
@@ -68,13 +68,13 @@ theorem plain_trace (order : List Nat) (h : order.length = 4) (hh : Harmless (fu
   simp only [Strange, confirmed, told, before, since_cons, since_nil, not_or]
   repeat' apply And.intro
   all_goals try simp [StrangeNow, chip, Register, Trace.Register, Hasty, Settled, Wrong, Guarded, bits, bit, Adds,
-    queue, Nat.testBit, ArmSmmu.control, controlDone, attributes, options, bypass, interrupts, streamsLow, streamsHigh, streamsSize,
+    queue, Nat.testBit, Arm.SmmuV3.control, controlDone, attributes, options, bypass, interrupts, streamsLow, streamsHigh, streamsSize,
     ordersLow, ordersHigh, ordersEnd, ordersDone, Queue]
   case right.right =>
     simp [Unruly, Wrong, Register, Trace.Register, Settled, Guarded, bits, bit, Adds,
-      queue, Nat.testBit, ArmSmmu.control, controlDone, attributes, options, bypass, interrupts, streamsLow, streamsHigh, streamsSize,
+      queue, Nat.testBit, Arm.SmmuV3.control, controlDone, attributes, options, bypass, interrupts, streamsLow, streamsHigh, streamsSize,
       ordersLow, ordersHigh, ordersEnd, ordersDone]
-    refine ⟨0, ⟨[.read controlDone 8, .write ArmSmmu.control 8, .store queue (words order) 0], _, 0, .inl rfl, ?_, ?_⟩, by decide, 2,
+    refine ⟨0, ⟨[.read controlDone 8, .write Arm.SmmuV3.control 8, .store queue (words order) 0], _, 0, .inl rfl, ?_, ?_⟩, by decide, 2,
       by decide, by decide, by decide⟩
     · simp [Register, Trace.Register, ordersEnd]
     · intro e he r v hv
@@ -97,15 +97,15 @@ theorem confirms (order : List Nat) (h : order.length = 4) : Confirms (.read ord
   refine ⟨0, 2, 2, rfl, by decide, [], before order, queue, rfl, ?_⟩
   refine ⟨fun _ x => (nomatch x), ?idle, by decide, by decide, by decide, rfl, ?queue, ?wrote⟩
   case idle =>
-    refine ⟨[.read controlDone 8, .write ArmSmmu.control 8, .store queue (words order) 0], _, 0, .inl rfl, ?_, ?_⟩
-    · simp [Register, Trace.Register, ArmSmmu.control, controlDone, attributes, options, bypass, interrupts, streamsLow, streamsHigh, streamsSize,
+    refine ⟨[.read controlDone 8, .write Arm.SmmuV3.control 8, .store queue (words order) 0], _, 0, .inl rfl, ?_, ?_⟩
+    · simp [Register, Trace.Register, Arm.SmmuV3.control, controlDone, attributes, options, bypass, interrupts, streamsLow, streamsHigh, streamsSize,
         ordersLow, ordersHigh, ordersEnd, ordersDone]
     · intro e he r v hv
       simp only [List.mem_cons, List.not_mem_nil, or_false] at he
       rcases he with rfl | rfl | rfl <;> cases hv <;> decide
   case queue =>
     refine ⟨queue + 2, 0, .inl ⟨8, ?_, by decide⟩, ?_, ?_, by decide, by decide⟩ <;>
-      simp [before, Register, Trace.Register, ArmSmmu.control, controlDone, attributes, options, bypass, interrupts, streamsLow, streamsHigh, streamsSize,
+      simp [before, Register, Trace.Register, Arm.SmmuV3.control, controlDone, attributes, options, bypass, interrupts, streamsLow, streamsHigh, streamsSize,
         ordersLow, ordersHigh, ordersEnd, ordersDone]
   case wrote =>
     intro k hk j hj
@@ -174,4 +174,4 @@ example : ¬ Strange chip (confirmed [0x20, 0, 0, 0]) ∧ Harmless (fun j => [0x
     decode (fun j => [0x20, 0, 0, 0].getD j 0) = .other :=
   ⟨plain_trace _ rfl (by decide), by decide, by decide⟩
 
-end ArmSmmuAudit
+end DmaIsolationAudit
