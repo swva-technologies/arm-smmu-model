@@ -5,7 +5,7 @@ The model is a description of hardware, so what it says rests on a few things th
 a Lean axiom: a theorem that needs one takes it as a hypothesis, or the user of the package states it as a duty of its own.
 
 - **A1. A device follows what the driver wrote.** A device that wrote an address into its own descriptor and then followed it could as
-  well have used that address at once, and no driver can prevent that (`ArmSmmu.Bus.Spec`).
+  well have used that address at once, and no driver can prevent that (`DmaIsolation.Bus.Spec`).
 - **A2. The SMMU sees what the driver stored.** `Trace.Word` is what the SMMU reads. That holds when the SMMU's reads of its tables and
   queue are coherent with the processor's writes, or when the driver cleans its writes to the point of coherency before it tells the
   SMMU (`SMMU_IDR0.COHACC`, `SMMU_CR1`, 3.5.2, 3.21.3.1), and when it orders its stores before the write of `SMMU_CMDQ_PROD` with a

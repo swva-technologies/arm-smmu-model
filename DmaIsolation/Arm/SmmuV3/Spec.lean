@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
-import ArmSmmu.Bus.Spec
+import DmaIsolation.Bus.Spec
 
 /-!
 # What an SMMU of version 3 follows, and where it lets devices go
@@ -43,7 +43,7 @@ other time is `Strange`, for good.
 addresses of more than 48 bits, the queues for events and page requests, messages for interrupts, and every order but those above.
 -/
 
-namespace ArmSmmu
+namespace DmaIsolation.Arm.SmmuV3
 
 /-! ## Registers, by their offset (6.2, 6.3) -/
 
@@ -500,4 +500,4 @@ def Cut (chip : Chip) (t : Trace) (name at_ : Nat) : Prop :=
   ∀ level first base count i low, (hardware chip).At t (.table name level first base count) → i < count →
     first + span level * i ≤ at_ → at_ < first + span level * i + span level → t.Word (base + 8 * i) low → bit low 0 = false
 
-end ArmSmmu
+end DmaIsolation.Arm.SmmuV3

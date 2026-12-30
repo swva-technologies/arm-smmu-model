@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
-import ArmSmmu.Smmu.Spec
+import DmaIsolation.Arm.SmmuV3.Spec
 
 /-!
 # What follows from the model
@@ -10,7 +10,7 @@ import ArmSmmu.Smmu.Spec
   say that the address leads nowhere, a device whose entry has that name reaches nothing through it, unless the SMMU is `Lost`.
 -/
 
-namespace ArmSmmu
+namespace DmaIsolation.Arm.SmmuV3
 
 variable {chip : Chip} {e : Event} {t : Trace}
 
@@ -155,4 +155,4 @@ theorem forgotten_unreached {name at_ stream to : Nat} (h : Forgets e t (· = .a
   obtain rfl := only _ _ ae
   exact page_forgotten h cut (at_walks.mp ap) rfl rfl (by omega) (by omega)
 
-end ArmSmmu
+end DmaIsolation.Arm.SmmuV3
