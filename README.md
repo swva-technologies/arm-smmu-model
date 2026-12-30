@@ -3,7 +3,7 @@
 
 Models, in Lean 4, of the hardware that limits which memory a device reaches by DMA: which memory that hardware reads for itself, and
 which memory every device behind it reaches, over a trace of what a driver did. It holds no driver and no code that runs. Version
-`0.2.0`, Lean 4.37.1. Today it describes one hardware, the Arm SMMU of version 3.
+`0.2.1`, Lean 4.37.1. Today it describes one hardware, the Arm SMMU of version 3.
 
 It is shared by the [seLe4n](https://github.com/swva-technologies/seLe4n) kernel, which controls the hardware itself, and by
 [odo-drive](https://github.com/swva-technologies/odo-drive), whose SMMU driver is proved against it. Neither depends on the other:
@@ -44,11 +44,11 @@ To add one:
 ```toml
 [[require]]
 name = "DmaIsolation"
-git = "https://github.com/swva-technologies/arm-smmu-model"
+git = "https://github.com/swva-technologies/dma-isolation"
 rev = "<a commit of main>"
 ```
 
-Then `import DmaIsolation`. The repository is to be renamed `dma-isolation`; GitHub then forwards the old address. The package depends on nothing but Lean's core, so it adds nothing else to a build.
+Then `import DmaIsolation`. The package depends on nothing but Lean's core, so it adds nothing else to a build.
 
 ## Lean versions
 

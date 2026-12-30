@@ -3,7 +3,7 @@
 # Models, written in Lean, of the hardware that limits which memory a device reaches by DMA: what it reads for itself and where it
 # lets devices go. Today the Arm SMMU of version 3. It holds no driver and no code that runs. It depends on nothing but Lean's core.
 name = "DmaIsolation"
-version = "0.2.0"
+version = "0.2.1"
 defaultTargets = ["DmaIsolation", "DmaIsolationAudit"]
 
 [leanOptions]
