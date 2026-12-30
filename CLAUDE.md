@@ -6,7 +6,7 @@ These rules bind every contributor, human or agent. This file holds durable rule
 ## What this project is
 
 A Lean 4 model of the Arm SMMU, version 3: what it reads and where it lets devices go. It is a description of hardware, used by seLe4n
-and odo-drive to state what their own code must do. It holds no driver and no code that runs. Lean 4.37.1, version `0.1.0`.
+and odo-drive to state what their own code must do. It holds no driver and no code that runs. Lean 4.37.1, version `0.1.1`.
 
 ## Rules
 

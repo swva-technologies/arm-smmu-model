@@ -110,10 +110,22 @@ theorem HeldDescriptor.now {name at_ first size x v : Nat} (h : Forgets e t (· 
     (hi : at_ < first + size) (d : HeldDescriptor (e :: t) name first size x v) : Trace.Word (e :: t) x v :=
   d.elim id fun ⟨n, _⟩ => absurd (h.mono fun _ x => .inr (.inr ⟨at_, x, lo, hi⟩)) n
 
+/-- Where the SMMU may be now, its walks may be. -/
+theorem at_walks_of : ∀ {t : Trace} {p : (hardware chip).Place}, (hardware chip).At t p → (walks chip).At t p := by
+  intro t p h
+  induction h with
+  | begins b => exact b
+  | moves _ m => exact m.elim
+  | stays e _ l ih => exact .stays e ih l
+
+/-- **The SMMU may be at a place now** exactly where its walks may be. -/
+theorem at_walks {t : Trace} {p : Place} : (hardware chip).At t p ↔ (walks chip).At t p :=
+  ⟨at_walks_of, fun h => Hardware.At.begins (h := hardware chip) h⟩
+
 /-- **After a confirmed `CMD_TLBI_S2_IPA` of an address,** a page under that name through the address is one that the tables in memory
 lead to now, unless the SMMU is lost. -/
 theorem page_forgotten {name at_ : Nat} (h : Forgets e t (· = .addressAt name at_)) (cut : Cut chip (e :: t) name at_) :
-    ∀ {u : Trace} {q : (hardware chip).Place}, (hardware chip).At u q → u = e :: t → ∀ {first base size : Nat} {write : Bool},
+    ∀ {u : Trace} {q : (walks chip).Place}, (walks chip).At u q → u = e :: t → ∀ {first base size : Nat} {write : Bool},
       q = .page name first base size write → first ≤ at_ → at_ < first + size → Lost chip (e :: t) := by
   intro u q p
   induction p with
@@ -125,10 +137,10 @@ theorem page_forgotten {name at_ : Nat} (h : Forgets e t (· = .addressAt name a
   | moves a s _ =>
     rintro rfl _ _ _ _ rfl lo hi
     cases s with
-    | odd w v c n => exact .inr ⟨_, a, fun _ => .odd w v c n⟩
-    | wild i l hh v o => exact .inr ⟨_, a, fun _ => .wild i l hh v o⟩
+    | odd w v c n => exact .inr ⟨_, at_walks.mpr a, fun _ => .odd w v c n⟩
+    | wild i l hh v o => exact .inr ⟨_, at_walks.mpr a, fun _ => .wild i l hh v o⟩
     | page i l _ v _ =>
-      exact absurd v (by rw [cut _ _ _ _ _ _ a i lo hi (l.now h lo hi)]; decide)
+      exact absurd v (by rw [cut _ _ _ _ _ _ (at_walks.mpr a) i lo hi (l.now h lo hi)]; decide)
   | stays _ _ l _ =>
     rintro hu _ _ _ _ rfl lo hi
     cases hu
@@ -141,6 +153,6 @@ theorem forgotten_unreached {name at_ stream to : Nat} (h : Forgets e t (· = .a
     Lost chip (e :: t) := by
   obtain ⟨address, n, first, base, size, write, i, ae, ap, hi, hf, -⟩ := r
   obtain rfl := only _ _ ae
-  exact page_forgotten h cut ap rfl rfl (by omega) (by omega)
+  exact page_forgotten h cut (at_walks.mp ap) rfl rfl (by omega) (by omega)
 
 end ArmSmmu

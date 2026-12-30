@@ -76,6 +76,7 @@ lets the device do more than the standard does, which is always the safe side.
 | `HeldDescriptor`, keyed by name and addresses | TLB and walk-cache entries are tagged with the VMID; the translation settings of an STE (S2TTB, VTCR) may be cached in the TLB by VMID, so `CMD_CFGI_STE` alone does not drop them | 3.17, 3.21.1 |
 | `Streams` until `CMD_CFGI_ALL` | STEs fetched from an older table stay until invalidated | 3.21.3 |
 | `Leaves` and `Hardware.At` | a place stays until an order that covers it is confirmed; turning SMMUEN off waits for nothing | 6.3.9.6 |
+| `paths` begins where `walks` may be | a structure or TLB entry that was invalidated, with the invalidation confirmed, is not used again; a walk from it would read memory that software has since reused | 3.21.1, 3.21.3, 4.7.3 |
 | Requests on their way | a completed `CMD_SYNC` after an invalidation makes every transaction translated with the invalidated entries visible in its shareability domain, for each kind of invalidation the table there lists, `CMD_TLBI_S2_IPA` among them; no later access uses them | 3.21.1, 4.7.3 |
 | `Owner`, `Uses` | the SMMU learns whether an STE is valid from its first word, read whole; it reads an STE's double words in any order, so the rest is used only once that word said valid | 3.21.3.1, 5.2 |
 | `Touches` past the reach | address bits above the output size are not stored and may be dropped, so a place that reaches past them may touch anything | 6.3.24 |
