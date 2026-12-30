@@ -432,8 +432,9 @@ def Off (e : Event) (t : Trace) : Prop := ∃ v, e = .read controlDone v ∧ bit
 of its name, and all of its own for the others. -/
 def tableReach (level count : Nat) : Nat := if level = 1 then 0 else span level * count
 
-/-- Where the SMMU and its devices can come to, without what shows that they are done with a buffer. -/
-def paths (chip : Chip) : Hardware where
+/-- How the SMMU walks: it begins at its queue and its table of streams, and goes on step by step, from every place where it may still
+be, by the words that it may take now. A place stays until an order that covers it is confirmed. -/
+def walks (chip : Chip) : Hardware where
   Place := Place
   Begins := Begin chip
   Moves := Step chip
@@ -458,6 +459,16 @@ def paths (chip : Chip) : Hardware where
     | .entry _ address _ => s = ⟨address + 4, 60⟩
     | p => s = Named p
   Known := Known
+
+/-- **Where the SMMU and its devices can come to,** without what shows that they are done with a buffer: every place where its walks
+may be at this moment, found again at each moment. A place that the SMMU forgot leads nowhere more, though a driver still answers for
+what it touched while it was there: the main promise counts every place that the hardware was ever at, and stays there. A step from a
+place that the SMMU forgot would use memory that the driver has since written for something else, which the SMMU never reads for it
+(3.21.3). -/
+def paths (chip : Chip) : Hardware :=
+  { walks chip with
+    Begins := (walks chip).At
+    Moves := fun _ _ _ => False }
 
 /-- What an SMMU follows, and its devices. -/
 def hardware (chip : Chip) : Hardware :=
